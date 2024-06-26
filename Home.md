@@ -27,11 +27,16 @@ terraform-azure-vm-automation/
 ├── main.tf
 ├── variables.tf
 ├── outputs.tf
+├── terraform.tfvars
 ├── git-init-push.ps1
 ├── tf-init-apply.ps1
 ├── tf-destroy.ps1
 ├── LICENSE
 ├── .gitignore
+├── photos
+│   ├── social_preview.jpg
+│   ├── graph.png
+│   ├── NetworkWatcherRG.png
 └── README.md
 ```
 
