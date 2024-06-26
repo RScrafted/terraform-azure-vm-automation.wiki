@@ -303,6 +303,7 @@ terraform apply "planout"
 - **network_interface_ids**: This parameter expects a list of strings. I addressed this by using square brackets [].
 - **azurerm_virtual_network**: The virtual network resource was being prioritized before the resource group creation, causing failures. I fixed this by adding a `depends_on` clause to ensure it waits for the resource group.
 - **NetworkWatcherRG**: Upon successful deployment, a new resource group named NetworkWatcherRG is automatically created as part of Azure's network monitoring service, which is currently free. This occurs because the configuration includes networking components such as VNET, SUBNET, and NI. This new resource group can be manually deleted or disabled for the deployed resource's region. [Reference](https://learn.microsoft.com/en-us/azure/network-watcher/network-watcher-create?tabs=portal).
+Reference: ![NetworkWatcherRG](https://github.com/RScrafted/terraform-azure-vm-automation/blob/fb2f7739195fd3967fa20ed81b1223ecb2376538/photos/NetworkWatcherRG.png)
 
 
 ---
