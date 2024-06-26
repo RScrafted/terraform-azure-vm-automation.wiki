@@ -53,63 +53,70 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = ">= 3.105.0"
+      version = ">= 3.105.0" # The operator >= programmatically states “greater than or equal to” in code.
     }
   }
 }
 
 provider "azurerm" {
-  features {}
-}
-
-resource "azurerm_resource_group" "autoazvm-test-rg" {
-  name     = var.resource_group_name
-  location = var.location
-  tags = {
-    Project     = "Automated Azure VM Deployment"
-    Environment = "Test"
-    Owner       = "Rachit"
+  features {
+    resource_group {
+      prevent_deletion_if_contains_resources = false # This if required
+    }
   }
 }
-
-resource "azurerm_virtual_network" "autoazvm-test-rg-vnet" {
-  name                = "${var.resource_group_name}-vnet"
-  resource_group_name = var.resource_group_name
-  location            = var.location
-  address_space       = ["10.0.0.0/16"]
+resource "azurerm_resource_group" "autoazvm-dev-rg" {
+  name     = var.resource_group_name
+  location = var.location
+  tags     = var.tags
 }
 
-resource "azurerm_subnet" "autoazvm-test-rg-subnet" {
-  name                 = "${var.resource_group_name}-subnet"
+# Below starts critical resources for this Project
+
+resource "azurerm_virtual_network" "autoazvm-dev-vnet" {
+  name                = var.azurerm_virtual_network
+  resource_group_name = var.resource_group_name # azure_resource_group.autoazvm-test-rg.name is an alternate. Ref: https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/virtual_machine
+  location            = var.location            # azurerm_resource_group.autoazvm-test-rg.location is an alternate. Ref: ""
+  address_space       = ["10.0.0.0/16"]
+
+  depends_on = [azurerm_resource_group.autoazvm-dev-rg]
+}
+
+# Location selection via portal is mandatory, not in here!
+resource "azurerm_subnet" "autoazvm-dev-subnet" {
+  name                 = var.azurerm_subnet
   resource_group_name  = var.resource_group_name
-  virtual_network_name = azurerm_virtual_network.autoazvm-test-rg-vnet.name
+  virtual_network_name = var.azurerm_virtual_network
   address_prefixes     = ["10.0.1.0/24"]
 }
 
-resource "azurerm_network_interface" "autoazvm-test-rg-ni" {
+resource "azurerm_network_interface" "autoazvm-dev-ni" {
   name                = var.network_interface_name
   resource_group_name = var.resource_group_name
-  location            = azurerm_resource_group.autoazvm-test-rg.location
+  location            = var.location
 
-  ip_configuration {
-    name                          = "${var.network_interface_name}-internal"
-    subnet_id                     = azurerm_subnet.autoazvm-test-rg-subnet.id
+  ip_configuration {                                     # Mandatory
+    name                          = var.ip_configuration # verify name after deployment
+    subnet_id                     = azurerm_subnet.autoazvm-dev-subnet.id
     private_ip_address_allocation = "Dynamic"
   }
 }
 
-resource "azurerm_virtual_machine" "autoazvm-test-rg-vm" {
-  name                  = "${var.resource_group_name}-vm"
+resource "azurerm_virtual_machine" "autoazvm-dev-vm" {
+  name                  = var.azurerm_virtual_machine
   location              = var.location
   resource_group_name   = var.resource_group_name
-  network_interface_ids = [azurerm_network_interface.autoazvm-test-rg-ni.id]
+  network_interface_ids = [azurerm_network_interface.autoazvm-dev-ni.id] # alternate to add all the NIC --> azurevm_network_interface.autoazvm-dev-ni.*.id
   vm_size               = var.vm_size
 
   storage_os_disk {
-    name              = "${var.resource_group_name}-osdisk"
+    name              = var.storage_os_disk
     create_option     = "FromImage"
     managed_disk_type = "Standard_LRS"
   }
+
+  # Handy command: az vm image list --output table
+  # Handy ref: https://learn.microsoft.com/en-us/azure/virtual-machines/linux/cli-ps-findimage#code-try-3
 
   storage_image_reference {
     publisher = "Canonical"
@@ -117,26 +124,17 @@ resource "azurerm_virtual_machine" "autoazvm-test-rg-vm" {
     sku       = "22_04-lts-gen2"
     version   = "latest"
   }
-
   os_profile {
-    computer_name  = "myUbuntu"
-    admin_username = "avengers"
+    computer_name  = var.computer_name
+    admin_username = var.admin_username
     admin_password = var.admin_password
   }
 
   os_profile_linux_config {
-    disable_password_authentication = true
-    ssh_keys {
-      path     = "/home/avengers/.ssh/authorized_keys"
-      key_data = file(var.ssh_key_path)
-    }
+    disable_password_authentication = false # being a test and short-lived environment with password verified, this is set to false.
   }
 
-  tags = {
-    Project     = "Automated Azure VM Deployment"
-    Environment = "Test"
-    Owner       = "Rachit"
-  }
+  tags = var.tags
 }
 ```
 
@@ -147,36 +145,55 @@ This file defines the variables used in the Terraform configuration, making it e
 ```hcl
 variable "resource_group_name" {
   description = "The name of the resource group"
-  type        = string
-  default     = "autoazvm-test-rg"
 }
 
+# Location variable is referenced in multiple resources. ADD New if I want resources to be provisioned in different regions.
+# az account list-locations -o table to Get Azure Regions
 variable "location" {
   description = "The Azure region in which resources will be provisioned"
-  type        = string
-  default     = "eastus"
+}
+
+variable "azurerm_virtual_network" {
+  description = "The name of the Virtual Network"
+}
+
+variable "azurerm_subnet" {
+  description = "The name of the Subnet"
 }
 
 variable "network_interface_name" {
   description = "The name of the network interface"
-  type        = string
-  default     = "autoazvm-test-rg-ni"
+}
+
+variable "ip_configuration" {
+  description = "The name of the IP Configuration resource"
+}
+
+variable "azurerm_virtual_machine" {
+  description = "The name of the Virtual Machine"
 }
 
 variable "vm_size" {
   description = "The size of the Virtual Machine"
-  type        = string
-  default     = "Standard_DS1_v2"
+}
+
+variable "storage_os_disk" {
+  description = "The name of the Storage OS disk"
+}
+
+variable "computer_name" {
+  description = "The HOSTNAME"
+}
+
+variable "admin_username" {
+  description = "The admin username"
 }
 
 variable "admin_password" {
-  description = "The admin password for the VM"
-  type        = string
+  description = "The admin password"
 }
-
-variable "ssh_key_path" {
-  description = "The path to the SSH public key file"
-  type        = string
+variable "tags" {
+  type = map(string)
 }
 ```
 
@@ -185,6 +202,7 @@ variable "ssh_key_path" {
 This file defines the outputs of the Terraform configuration, providing useful information about the deployed resources.
 
 ```hcl
+# I personally prefer using below syntax:
 output "resource_group_name" {
   value = azurerm_resource_group.autoazvm-test-rg.name
 }
